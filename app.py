@@ -1,10 +1,12 @@
 
 from flask import Flask, render_template, request, jsonify
 from difflib import get_close_matches
+from customer_auth import init_auth
 import spacy
 import re
 
 app = Flask(__name__)
+init_auth(app)
 
 # Predefined Product-Location Database
 PRODUCT_DATABASE = {
