@@ -1,12 +1,13 @@
 """Administrator-only aggregate analytics, using the existing customer JWT."""
 import os
 import requests
+from supabase_http import supabase_request
 from flask import g, session, request, jsonify, render_template, abort
 
 
 def init_analytics(app):
     def rpc(name, payload):
-        return requests.post(os.environ['SUPABASE_URL'].rstrip('/') + '/rest/v1/rpc/' + name,
+        return supabase_request('POST', os.environ['SUPABASE_URL'].rstrip('/') + '/rest/v1/rpc/' + name,
             headers={'apikey': os.environ['SUPABASE_PUBLISHABLE_KEY'],
                      'Authorization': 'Bearer ' + session['access_token']},
             json=payload, timeout=15, allow_redirects=False)

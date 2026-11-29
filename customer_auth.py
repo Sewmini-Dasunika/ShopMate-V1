@@ -8,6 +8,7 @@ from cachelib.file import FileSystemCache
 from datetime import timedelta
 from urllib.parse import urlparse
 import requests
+from supabase_http import supabase_request
 from dotenv import load_dotenv
 from flask import request, session, redirect, url_for, render_template, jsonify, g
 
@@ -37,7 +38,7 @@ def init_auth(app):
         headers = {'apikey': key, 'Accept': 'application/json'}
         if token:
             headers['Authorization'] = 'Bearer ' + token
-        response = requests.request(method or ('POST' if payload is not None else 'GET'),
+        response = supabase_request(method or ('POST' if payload is not None else 'GET'),
                                     base + '/auth/v1/' + path, headers=headers,
                                     json=payload, timeout=10, allow_redirects=False)
         return response

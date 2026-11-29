@@ -1,6 +1,7 @@
 """Read the catalog using the signed-in customer's JWT and Supabase RLS."""
 import os
 import requests
+from supabase_http import supabase_request
 from flask import g, session, jsonify
 
 class CatalogError(Exception):
@@ -15,7 +16,7 @@ def load_catalog():
     def read(table, select):
         rows = []
         for offset in range(0, 100000, 500):
-            r = requests.get(base + table, headers=headers, params={'select': select, 'order': 'id.asc', 'limit': 500, 'offset': offset}, timeout=10, allow_redirects=False)
+            r = supabase_request('GET', base + table, headers=headers, params={'select': select, 'order': 'id.asc', 'limit': 500, 'offset': offset}, timeout=10, allow_redirects=False)
             r.raise_for_status()
             batch = r.json()
             if not isinstance(batch, list):

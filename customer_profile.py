@@ -3,6 +3,7 @@ import os
 from io import BytesIO
 from uuid import UUID
 import requests
+from supabase_http import supabase_request
 from PIL import Image, ImageOps
 from flask import g, session, request, render_template, redirect, url_for, flash, Response, abort
 
@@ -14,7 +15,7 @@ def init_profile(app):
     def call(method, path, **kwargs):
         headers = {'apikey': key, 'Authorization': 'Bearer ' + session['access_token']}
         headers.update(kwargs.pop('headers', {}))
-        return requests.request(method, base + path, headers=headers, timeout=15, allow_redirects=False, **kwargs)
+        return supabase_request(method, base + path, headers=headers, timeout=15, allow_redirects=False, **kwargs)
 
     def path():
         return str(UUID(g.customer['id'])) + '/avatar.webp'

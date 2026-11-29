@@ -2,12 +2,13 @@
 import os
 import uuid
 import requests
+from supabase_http import supabase_request
 from flask import g, session, request, render_template, jsonify, abort
 
 
 def init_admin(app):
     def rest(method, path, **kwargs):
-        return requests.request(method, os.environ['SUPABASE_URL'].rstrip('/')+'/rest/v1/'+path,
+        return supabase_request(method, os.environ['SUPABASE_URL'].rstrip('/')+'/rest/v1/'+path,
             headers={'apikey':os.environ['SUPABASE_PUBLISHABLE_KEY'], 'Authorization':'Bearer '+session['access_token'], 'Prefer':'return=representation'}, timeout=10, allow_redirects=False, **kwargs)
 
     def is_admin():
