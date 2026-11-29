@@ -1,5 +1,3 @@
-
-from flask import Flask, render_template, request, jsonify
 from flask import Flask, render_template, request, jsonify, g
 from difflib import get_close_matches
 from customer_auth import init_auth
@@ -7,6 +5,7 @@ from cloud_trips import init_trips
 from customer_profile import init_profile
 from admin_portal import init_admin
 from cloud_catalog import init_catalog, load_catalog, CatalogError
+from admin_analytics import init_analytics
 import spacy
 import re
 
@@ -17,7 +16,7 @@ init_trips(app)
 init_profile(app)
 init_catalog(app)
 init_admin(app)
-
+init_analytics(app)
 
 # Load spaCy model
 nlp = spacy.load("en_core_web_sm")
