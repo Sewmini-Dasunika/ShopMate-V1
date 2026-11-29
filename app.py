@@ -1,6 +1,7 @@
 from flask import Flask, render_template, request, jsonify, g
 from difflib import get_close_matches
 from customer_auth import init_auth
+from security import init_security
 from cloud_trips import init_trips
 from customer_profile import init_profile
 from admin_portal import init_admin
@@ -286,6 +287,8 @@ def process():
 
 
 
+
+init_security(app)
 
 if __name__ == "__main__":
     app.run(debug=True)

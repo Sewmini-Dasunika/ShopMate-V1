@@ -103,8 +103,8 @@ def init_profile(app):
     @app.post('/profile/password')
     def profile_password():
         current = request.form.get('current',''); new = request.form.get('password','')
-        if not 1 <= len(current) <= 128 or not 8 <= len(new) <= 128 or new != request.form.get('confirm') or current == new:
-            flash('Enter your current password and a different matching new password (8–128 characters).','error')
+        if not 1 <= len(current) <= 128 or not 12 <= len(new) <= 128 or new != request.form.get('confirm') or current == new:
+            flash('Enter your current password and a different matching new password (12–128 characters).','error')
             return redirect(url_for('customer_profile'))
         try:
             r = call('PUT','/auth/v1/user',json={'password':new,'current_password':current})

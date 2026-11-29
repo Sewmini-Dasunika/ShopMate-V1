@@ -26,3 +26,11 @@ printed_shelf_list.txt
 # Operating system files
 .DS_Store
 Thumbs.db
+
+instance/
+flask_session/
+
+.env
+instance/
+venv/
+__pycache__/

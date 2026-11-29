@@ -3,3 +3,7 @@ spacy
 requests
 python-dotenv
 Pillow
+
+Flask-Session==0.8.0
+cachelib
+Flask-Limiter
