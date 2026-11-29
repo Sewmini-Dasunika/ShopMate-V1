@@ -2,3 +2,4 @@ Flask
 spacy
 requests
 python-dotenv
+Pillow
