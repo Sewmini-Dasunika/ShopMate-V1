@@ -1,9 +1,11 @@
 
 from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, g
 from difflib import get_close_matches
 from customer_auth import init_auth
 from cloud_trips import init_trips
 from customer_profile import init_profile
+from cloud_catalog import init_catalog, load_catalog, CatalogError
 import spacy
 import re
 
@@ -12,93 +14,29 @@ app = Flask(__name__)
 init_auth(app)
 init_trips(app)
 init_profile(app)
+init_catalog(app)
 
-# Predefined Product-Location Database
-
-# Predefined Product-Location Database
-PRODUCT_DATABASE = {
-    # Shelf 1 - Fruits and Vegetables
-    "apple": "Shelf 1 (Produce)",
-    "banana": "Shelf 1 (Produce)",
-    "orange": "Shelf 1 (Produce)",
-    "carrot": "Shelf 1 (Produce)",
-    "potato": "Shelf 1 (Produce)",
-
-    # Shelf 2 - Bakery
-    "bread": "Shelf 2 (Bakery)",
-    "bun": "Shelf 2 (Bakery)",
-    "cake": "Shelf 2 (Bakery)",
-
-    # Shelf 3 - Dairy and Eggs
-    "milk": "Shelf 3 (Dairy)",
-    "cheese": "Shelf 3 (Dairy)",
-    "yogurt": "Shelf 3 (Dairy)",
-    "butter": "Shelf 3 (Dairy)",
-    "egg": "Shelf 3 (Dairy and Eggs)",
-
-    # Shelf 4 - Breakfast
-    "cereal": "Shelf 4 (Breakfast)",
-    "oat": "Shelf 4 (Breakfast)",
-
-    # Shelf 5 - Household
-    "detergent": "Shelf 5 (Household)",
-    "dishwashing liquid": "Shelf 5 (Household)",
-
-    # Shelf 6 - Grains
-    "rice": "Shelf 6 (Grains)",
-    "pasta": "Shelf 6 (Grains)",
-
-    # Shelf 7 - Beverages
-    "coffee": "Shelf 7 (Beverages)",
-    "tea": "Shelf 7 (Beverages)",
-
-    # Shelf 8 - Snacks
-    "biscuit": "Shelf 8 (Snacks)",
-    "chocolate": "Shelf 8 (Snacks)",
-
-    # Shelf 9 - Personal Care
-    "soap": "Shelf 9 (Personal Care)",
-    "shampoo": "Shelf 9 (Personal Care)",
-}
-
-# Alternative product names
-PRODUCT_SYNONYMS = {
-    "washing powder": "detergent",
-    "laundry powder": "detergent",
-    "laundry detergent": "detergent",
-    "washing liquid": "detergent",
-    "cookie": "biscuit",
-    "cookies": "biscuit",
-    "yoghurt": "yogurt",
-    "curd": "yogurt",
-    "loaf": "bread",
-    "bread roll": "bun",
-    "choc": "chocolate",
-    "dish soap": "dishwashing liquid",
-    "dishwashing soap": "dishwashing liquid",
-    "dishwashing detergent": "dishwashing liquid",
-    "rolled oats": "oat",
-    "noodles": "pasta",
-}
 
 # Load spaCy model
 nlp = spacy.load("en_core_web_sm")
 
-
 def match_product(word):
-    """Match products using exact, synonym and fuzzy matching."""
+    """Match products using the cloud catalog."""
+
+    PRODUCT_DATABASE = g.product_database
+    PRODUCT_SYNONYMS = g.product_synonyms
 
     word = word.lower().strip()
 
-    # Exact product matching
+    # Exact matching
     if word in PRODUCT_DATABASE:
         return word
 
-    # Exact synonym matching
+    # Synonym matching
     if word in PRODUCT_SYNONYMS:
         return PRODUCT_SYNONYMS[word]
 
-    # Combine product names and alternative names
+    # Combine products and synonyms
     candidates = {
         product: product
         for product in PRODUCT_DATABASE
@@ -106,7 +44,7 @@ def match_product(word):
 
     candidates.update(PRODUCT_SYNONYMS)
 
-    # Fuzzy matching for minor spelling errors
+    # Fuzzy matching
     if len(word) >= 4:
 
         matches = get_close_matches(
@@ -119,14 +57,14 @@ def match_product(word):
         if matches:
             return candidates[matches[0]]
 
-    # Return unrecognized word
     return word
-
-
 
 
 def extract_items_nlp(text):
     """Extract products using NLP and smart matching."""
+
+    PRODUCT_DATABASE = g.product_database
+    PRODUCT_SYNONYMS = g.product_synonyms
 
     text = re.sub(r"\s+", " ", text.lower()).strip()
 
@@ -255,12 +193,12 @@ def index():
 
 
 
+
 @app.route("/process", methods=["POST"])
 def process():
 
     try:
 
-        # Retrieve JSON request
         data = request.get_json(silent=True)
 
         if not isinstance(data, dict):
@@ -271,11 +209,10 @@ def process():
 
         user_input = data.get("text", "")
 
-        # Validate input
         if not isinstance(user_input, str):
             return jsonify({
                 "results": [],
-                "error": "Please enter a valid text message."
+                "error": "Please enter a valid message."
             }), 400
 
         user_input = user_input.strip()
@@ -286,46 +223,66 @@ def process():
                 "error": "Please enter your shopping request."
             }), 400
 
-        # Limit excessively long messages
         if len(user_input) > 1000:
             return jsonify({
                 "results": [],
                 "error": "Your message is too long."
             }), 400
 
+        # Load the latest cloud product catalog
+        (
+            g.product_database,
+            g.product_synonyms,
+            unavailable_products,
+            shelf_guide
+        ) = load_catalog()
+
         # NLP processing
         extracted_keys = extract_items_nlp(user_input)
 
         results = []
 
-        # Retrieve product locations
         for key in extracted_keys:
 
-            shelf = PRODUCT_DATABASE.get(
-                key,
-                "Item not found"
-            )
+            if key in unavailable_products:
+                shelf = "Currently unavailable"
+
+            else:
+                shelf = g.product_database.get(
+                    key,
+                    "Item not found"
+                )
 
             results.append({
                 "name": key.capitalize(),
                 "shelf": shelf
             })
 
-        # Sort products by shelf number
+        # Sort by shelf number
         results = sort_by_shelf(results)
 
         return jsonify({
             "results": results
         })
 
+    except CatalogError as error:
+
+        return jsonify({
+            "results": [],
+            "error": str(error)
+        }), 503
+
     except Exception:
 
-        app.logger.exception("Error processing shopping request")
+        app.logger.exception(
+            "Error processing shopping request"
+        )
 
         return jsonify({
             "results": [],
             "error": "An unexpected error occurred."
         }), 500
+
 
 
 
