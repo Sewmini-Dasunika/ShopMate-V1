@@ -26,7 +26,7 @@ def load_catalog():
         raise ValueError('Catalog too large')
     try:
         shelves = read('shelves', 'id,shelf_number,category,description')
-        products = read('products', 'id,name,shelf_id,is_available')
+        products = read('products', 'id,name,shelf_id,is_available,icon')
         aliases = read('product_synonyms', 'product_id,synonym')
         by_shelf = {s['id']: s for s in shelves}
         by_product = {p['id']: p['name'] for p in products}
@@ -40,6 +40,7 @@ def load_catalog():
                 guide[p['shelf_id']]['products'].append(p['name'].capitalize())
             else:
                 unavailable.add(p['name'])
+        g.catalog_icons = {p['name']: p['icon'] for p in products}
         synonyms = {a['synonym']: by_product[a['product_id']] for a in aliases}
         return locations, synonyms, unavailable, sorted(guide.values(), key=lambda s: s['number'])
     except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
@@ -49,6 +50,7 @@ def init_catalog(app):
     @app.get('/api/catalog')
     def cloud_catalog():
         try:
-            return jsonify(shelves=load_catalog()[3])
+            shelves = load_catalog()[3]
+            return jsonify(shelves=shelves, icons=g.catalog_icons)
         except CatalogError as exc:
             return jsonify(error=str(exc)), 503

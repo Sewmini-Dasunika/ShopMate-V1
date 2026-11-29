@@ -5,6 +5,7 @@ from difflib import get_close_matches
 from customer_auth import init_auth
 from cloud_trips import init_trips
 from customer_profile import init_profile
+from admin_portal import init_admin
 from cloud_catalog import init_catalog, load_catalog, CatalogError
 import spacy
 import re
@@ -15,6 +16,7 @@ init_auth(app)
 init_trips(app)
 init_profile(app)
 init_catalog(app)
+init_admin(app)
 
 
 # Load spaCy model
