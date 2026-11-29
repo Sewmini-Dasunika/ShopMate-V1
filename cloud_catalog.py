@@ -1,5 +1,10 @@
 """Read the catalog using the signed-in customer's JWT and Supabase RLS."""
 import os
+from collections import OrderedDict
+from copy import deepcopy
+from hashlib import sha256
+from threading import RLock
+from time import monotonic
 import requests
 from supabase_http import supabase_request
 from flask import g, session, jsonify
@@ -7,7 +12,45 @@ from flask import g, session, jsonify
 class CatalogError(Exception):
     pass
 
+# Scope cached RLS results to the exact authenticated JWT; never share across users.
+_CACHE_TTL = 60
+_CACHE_MAX = 128
+_cache = OrderedDict()
+_lock = RLock()
+_generation = 0
+
+def invalidate_catalog():
+    global _generation
+    with _lock:
+        _cache.clear()
+        _generation += 1
+
 def load_catalog():
+    if not getattr(g, 'customer', None) or not session.get('access_token'):
+        raise CatalogError('Please sign in again.')
+    key = (os.environ['SUPABASE_URL'], g.customer['id'],
+           sha256(session['access_token'].encode()).digest())
+    with _lock:
+        generation = _generation
+        cached = _cache.get(key)
+        if cached and monotonic() < cached[0]:
+            _cache.move_to_end(key)
+            result, icons = deepcopy(cached[1])
+            g.catalog_icons = icons
+            return result
+        _cache.pop(key, None)
+    result = _load_catalog_uncached()
+    snapshot = deepcopy((result, g.catalog_icons))
+    with _lock:
+        # A concurrent administrator update must not repopulate an invalidated cache.
+        if generation == _generation:
+            _cache[key] = (monotonic() + _CACHE_TTL, snapshot)
+            _cache.move_to_end(key)
+            while len(_cache) > _CACHE_MAX:
+                _cache.popitem(last=False)
+    return result
+
+def _load_catalog_uncached():
     if not getattr(g, 'customer', None) or not session.get('access_token'):
         raise CatalogError('Please sign in again.')
     base = os.environ['SUPABASE_URL'].rstrip('/') + '/rest/v1/'

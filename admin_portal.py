@@ -3,6 +3,7 @@ import os
 import uuid
 import requests
 from supabase_http import supabase_request
+from cloud_catalog import invalidate_catalog
 from flask import g, session, request, render_template, jsonify, abort
 
 
@@ -68,6 +69,7 @@ def init_admin(app):
                     clean={'synonym':synonym,'product_id':str(uuid.UUID(values['product_id']))}
             r=rest({'create':'POST','update':'PATCH','delete':'DELETE'}[action],table,params=params,**({'json':clean} if action!='delete' else {}))
             if not r.ok: return jsonify(error='Operation rejected. Check duplicate names, linked products or permissions.'),409 if r.status_code==409 else 400
+            invalidate_catalog()
             if not r.json(): return jsonify(error='No record changed.'),409
             return jsonify(ok=True)
         except (ValueError,KeyError,TypeError): return jsonify(error='Check the supplied values.'),400
