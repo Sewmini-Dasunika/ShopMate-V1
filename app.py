@@ -1,4 +1,6 @@
 from flask import Flask, render_template, request, jsonify, g
+from production import init_production
+import os
 from difflib import get_close_matches
 from customer_auth import init_auth
 from supabase_http import init_supabase_http
@@ -13,6 +15,7 @@ import re
 
 app = Flask(__name__)
 
+init_production(app)
 init_supabase_http(app)
 init_auth(app)
 init_trips(app)
@@ -293,4 +296,4 @@ def process():
 init_security(app)
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="127.0.0.1", debug=os.getenv("SHOPMATE_DEBUG") == "1")

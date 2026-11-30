@@ -29,6 +29,10 @@ def init_auth(app):
                       PERMANENT_SESSION_LIFETIME=timedelta(hours=1))
 
     app.config.update(SESSION_TYPE='cachelib', SESSION_CACHELIB=FileSystemCache(cache_dir=os.path.join(app.instance_path, 'sessions'), threshold=1000, mode=0o600), SESSION_COOKIE_NAME='shopmate_session', SESSION_REFRESH_EACH_REQUEST=False)
+    redis_url = os.getenv('SHOPMATE_REDIS_URL', '').strip()
+    if redis_url:
+        from redis import Redis
+        app.config.update(SESSION_TYPE='redis', SESSION_REDIS=Redis.from_url(redis_url, socket_connect_timeout=5, socket_timeout=5), SESSION_KEY_PREFIX='shopmate:session:')
     Session(app)
 
     def auth(path, payload=None, token=None, method=None):
@@ -81,7 +85,7 @@ def init_auth(app):
     @app.before_request
     def protect_customer_pages():
         g.customer = None
-        if request.endpoint == 'static':
+        if request.endpoint in ('static', 'healthz'):
             return
         public = ('customer_login', 'customer_register', 'confirm_signup', 'forgot_password', 'reset_password')
         token = session.get('access_token')

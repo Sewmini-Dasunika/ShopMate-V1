@@ -1,0 +1,9 @@
+.env
+.env.*
+.git
+instance
+flask_session
+venv
+.venv
+__pycache__
+*.zip

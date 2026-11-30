@@ -13,7 +13,7 @@ def customer_key():
 def init_security(app):
     # Register after authentication so g.customer is available for protected routes.
     limiter = Limiter(key_func=get_remote_address,
-                      storage_uri=os.getenv('SHOPMATE_RATE_LIMIT_STORAGE', 'memory://'),
+                      storage_uri=os.getenv('SHOPMATE_RATE_LIMIT_STORAGE') or os.getenv('SHOPMATE_REDIS_URL') or 'memory://',
                       strategy='fixed-window', headers_enabled=True)
     rules = {
         'customer_login': ('5/minute', ['POST'], get_remote_address),
