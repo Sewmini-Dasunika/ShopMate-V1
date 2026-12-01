@@ -12,6 +12,7 @@ from cloud_catalog import init_catalog, load_catalog, CatalogError
 from admin_analytics import init_analytics
 import spacy
 import re
+from services.nlp_engine import interpret
 
 app = Flask(__name__)
 
@@ -245,11 +246,12 @@ def process():
         ) = load_catalog()
 
         # NLP processing
-        extracted_keys = extract_items_nlp(user_input)
+        intent, extracted = interpret(user_input, extract_items_nlp)
 
         results = []
 
-        for key in extracted_keys:
+        for entry in extracted:
+            key = entry["key"]
 
             if key in unavailable_products:
                 shelf = "Currently unavailable"
@@ -262,15 +264,21 @@ def process():
 
             results.append({
                 "name": key.capitalize(),
-                "shelf": shelf
+                "shelf": shelf,
+                "quantity": entry["quantity"],
+                "unit": entry["unit"],
+                "explicit_quantity": entry["explicit_quantity"]
             })
 
         # Sort by shelf number
         results = sort_by_shelf(results)
 
         return jsonify({
-            "results": results
+            "results": results, "intent": intent
         })
+
+    except ValueError as error:
+        return jsonify(results=[], error=str(error)), 400
 
     except CatalogError as error:
 

@@ -16,7 +16,7 @@ def init_trips(app):
         headers = {'apikey': key, 'Authorization': 'Bearer ' + session['access_token']}
         try:
             if request.method == 'GET':
-                r = supabase_request('GET', base+'shopping_trips', headers=headers, params={'select':'id,title,status,created_at,completed_at,shopping_items(product_name,shelf_number,category,collected)', 'order':'created_at.desc'}, timeout=15)
+                r = supabase_request('GET', base+'shopping_trips', headers=headers, params={'select':'id,title,status,created_at,completed_at,shopping_items(product_name,shelf_number,category,collected,quantity,unit)', 'order':'created_at.desc'}, timeout=15)
             else:
                 data = request.get_json(silent=True)
                 if not isinstance(data, dict) or data.get('action') not in ('save','complete','delete'):
