@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, jsonify, g
+from flask import Flask, render_template, request, jsonify, g, session
 from production import init_production
 import os
 from difflib import get_close_matches
@@ -13,6 +13,9 @@ from admin_analytics import init_analytics
 import spacy
 import re
 from services.nlp_engine import interpret
+from services.substitution_engine import rank_alternatives, pending_selection, norm
+from services.quantity_parser import parse_quantity
+from time import time
 
 app = Flask(__name__)
 
@@ -237,17 +240,72 @@ def process():
                 "error": "Your message is too long."
             }), 400
 
+        command = user_input.lower().strip(' .!?')
+        select = re.fullmatch(r'(?:choose|select|accept) alternative ([1-3])', command)
+        pending = session.pop('shopmate_alternatives', None)
+        if pending and pending.get('owner') != g.customer['id']:
+            pending = None
+        if command in ('reject alternatives','no thanks','no, thanks','no') and pending:
+            return jsonify(results=[], intent='INFO', message='Alternatives dismissed. Your list is unchanged.')
+        if command in ('yes','yes please','yes, please') and pending:
+            if len(pending['options']) != 1:
+                session['shopmate_alternatives'] = pending
+                return jsonify(results=[], intent='INFO', message='Please select a numbered alternative.')
+            select = re.fullmatch(r'(\d)', '1')
         # Load the latest cloud product catalog
         (
             g.product_database,
             g.product_synonyms,
             unavailable_products,
             shelf_guide
-        ) = load_catalog()
+        ) = load_catalog(fresh=bool(select))
 
+        attributes = g.catalog_attributes
+        if select:
+            option = pending_selection(pending, int(select[1]), attributes, unavailable_products)
+            if not option:
+                return jsonify(results=[], intent='INFO', message='That suggestion expired or is no longer compatible. Please request alternatives again.')
+            return jsonify(intent='ADD_PRODUCT', results=[dict(name=option['name'], shelf=g.product_database[option['key']], quantity=option['quantity'], unit=option['unit'], explicit_quantity=True)])
+        browse = re.fullmatch(r'(?:browse|show|what)\s+(?:products in |available )?(.+?)(?:\s+are available)?', command)
+        if browse:
+            category = browse[1]
+            matches = [p for p in attributes if norm(attributes[p]['category']) == norm(category) and p not in unavailable_products]
+            if matches:
+                return jsonify(results=[], intent='INFO', message='Available '+category+': '+', '.join(p.capitalize() for p in matches))
+        alternative = re.match(r'^(?:find|suggest|show) (?:an? |some )?alternatives? (?:to|for) (.+)$', command)
+        # Explicit alternative requests use the full phrase, not a partial generic match.
+        if alternative:
+            q,u,explicit,clean = parse_quantity(alternative[1])
+            key = norm(clean)
+            key = g.product_synonyms.get(key,key)
+            intent, extracted = 'FIND_ALTERNATIVE', [dict(key=key,quantity=q,unit=u,explicit_quantity=explicit)]
+        else:
+            intent, extracted = interpret(user_input, extract_items_nlp)
+        # For a single qualified product phrase, avoid silently adding a generic match.
+        if intent == 'ADD_PRODUCT' and not re.search(r'[,;]|\band\b|\bbut\b', command):
+            _,_,_,phrase = parse_quantity(re.sub(r'^(?:please\s+)?(?:add|i need|i want|i would like)\s+', '', command))
+            phrase = norm(phrase)
+            qualified = any(re.search(r'\b'+re.escape(norm(k))+r'\b',phrase) and phrase != norm(k) for k in attributes if norm(k))
+            # Only guard phrases containing known variant attributes or explicit restrictions.
+            qualifiers = {norm(v) for p in attributes.values() for v in (p.get('brand'),p.get('product_type')) if v}
+            if qualified and (any(v and v in phrase for v in qualifiers) or re.search(r'\b(?:brand|cream|fat|free|organic|allergy|vegan|halal|kosher)\b',phrase)) and phrase not in attributes and phrase not in g.product_synonyms:
+                q,u,explicit,_ = parse_quantity(command)
+                extracted = [dict(key=phrase,quantity=q,unit=u,explicit_quantity=explicit)]
+        suggestions=[]
+        requested=None
+        if intent in ('ADD_PRODUCT','FIND_ALTERNATIVE'):
+            for entry in extracted:
+                key=entry['key']
+                if intent=='FIND_ALTERNATIVE' or key in unavailable_products or key not in attributes:
+                    options=rank_alternatives(key,attributes,unavailable_products,entry['quantity'],entry['unit'])
+                    if options:
+                        requested=key
+                        suggestions=[dict(o,shelf=g.product_database[o['key']]) for o in options]
+                        session['shopmate_alternatives'] = dict(owner=g.customer['id'],requested=key,options=options,expires=time()+300)
+                        break
+        if intent=='FIND_ALTERNATIVE':
+            return jsonify(results=[],intent='INFO',message='Choose a suitable alternative.' if suggestions else 'No compatible alternative found. Try another product or unit.',alternatives=suggestions,requested=requested)
         # NLP processing
-        intent, extracted = interpret(user_input, extract_items_nlp)
-
         results = []
 
         for entry in extracted:
@@ -274,7 +332,7 @@ def process():
         results = sort_by_shelf(results)
 
         return jsonify({
-            "results": results, "intent": intent
+            "results": results, "intent": intent, "alternatives": suggestions, "requested": requested
         })
 
     except ValueError as error:
