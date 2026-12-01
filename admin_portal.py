@@ -36,7 +36,7 @@ def init_admin(app):
     def admin_catalog():
         try:
             if not is_admin(): return jsonify(error='Administrator access required.'),403
-            tables={'products':'id,name,shelf_id,is_available,icon','shelves':'id,shelf_number,category,description','product_synonyms':'id,product_id,synonym'}
+            tables={'products':'id,name,shelf_id,is_available,icon,brand,product_type,package_size,package_unit,measure_kind','shelves':'id,shelf_number,category,description','product_synonyms':'id,product_id,synonym'}
             if request.method=='GET':
                 result={}
                 for table,select in tables.items():
@@ -59,6 +59,11 @@ def init_admin(app):
                     name=str(values['name']).strip().lower(); icon=str(values.get('icon','🛒')).strip()
                     if not name or len(name)>100 or not icon or len(icon)>20 or type(values['is_available']) is not bool: raise ValueError()
                     clean={'name':name,'icon':icon,'shelf_id':str(uuid.UUID(values['shelf_id'])),'is_available':values['is_available']}
+                    for field in ('brand','product_type','package_size','package_unit','measure_kind'):
+                        if field in values:
+                            value = str(values[field]).strip().lower()
+                            if len(value)>100 or (field=='package_unit' and value not in ('','bottle','packet','unit')) or (field=='measure_kind' and value not in ('','mass','volume','count')): raise ValueError()
+                            clean[field]=value
                 elif table=='shelves':
                     n=int(values['shelf_number']); category=str(values['category']).strip(); desc=str(values.get('description','')).strip()
                     if not 1<=n<=9999 or not category or len(category)>100 or len(desc)>500: raise ValueError()

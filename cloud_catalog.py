@@ -25,7 +25,7 @@ def invalidate_catalog():
         _cache.clear()
         _generation += 1
 
-def load_catalog():
+def load_catalog(fresh=False):
     if not getattr(g, 'customer', None) or not session.get('access_token'):
         raise CatalogError('Please sign in again.')
     key = (os.environ['SUPABASE_URL'], g.customer['id'],
@@ -33,14 +33,15 @@ def load_catalog():
     with _lock:
         generation = _generation
         cached = _cache.get(key)
-        if cached and monotonic() < cached[0]:
+        if not fresh and cached and monotonic() < cached[0]:
             _cache.move_to_end(key)
-            result, icons = deepcopy(cached[1])
+            result, icons, attributes = deepcopy(cached[1])
+            g.catalog_attributes = attributes
             g.catalog_icons = icons
             return result
         _cache.pop(key, None)
     result = _load_catalog_uncached()
-    snapshot = deepcopy((result, g.catalog_icons))
+    snapshot = deepcopy((result, g.catalog_icons, g.catalog_attributes))
     with _lock:
         # A concurrent administrator update must not repopulate an invalidated cache.
         if generation == _generation:
@@ -70,7 +71,7 @@ def _load_catalog_uncached():
         raise ValueError('Catalog too large')
     try:
         shelves = read('shelves', 'id,shelf_number,category,description')
-        products = read('products', 'id,name,shelf_id,is_available,icon')
+        products = read('products', 'id,name,shelf_id,is_available,icon,brand,product_type,package_size,package_unit,measure_kind')
         aliases = read('product_synonyms', 'product_id,synonym')
         by_shelf = {s['id']: s for s in shelves}
         by_product = {p['id']: p['name'] for p in products}
@@ -84,6 +85,7 @@ def _load_catalog_uncached():
                 guide[p['shelf_id']]['products'].append(p['name'].capitalize())
             else:
                 unavailable.add(p['name'])
+        g.catalog_attributes = {p['name']: dict(p, category=by_shelf[p['shelf_id']]['category']) for p in products}
         g.catalog_icons = {p['name']: p['icon'] for p in products}
         synonyms = {a['synonym']: by_product[a['product_id']] for a in aliases}
         return locations, synonyms, unavailable, sorted(guide.values(), key=lambda s: s['number'])
